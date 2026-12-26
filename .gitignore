@@ -1,0 +1,44 @@
+# Dependencies & virtual environments
+node_modules/
+backend/venv/
+venv/
+.venv/
+
+# Frontend build output & root legacy static files
+frontend/dist/
+/index.html
+/styles.css
+/app.js
+
+# Trained model weights & checkpoints (exceeds GitHub 100 MB limit)
+backend/reader_large_ft/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Temporary embedding files & caches
+*.mmap
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Platform local databases & private uploads
+backend/uploads/
+uploads/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & OS files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
