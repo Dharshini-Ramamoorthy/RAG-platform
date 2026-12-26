@@ -78,8 +78,6 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
 
 
 def get_workspace_role(db: Session, workspace_id: int, user: User) -> Optional[str]:
-    if user.role == "admin":
-        return "owner"
     ws = db.get(Workspace, workspace_id)
     if not ws:
         return None

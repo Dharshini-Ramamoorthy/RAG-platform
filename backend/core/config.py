@@ -85,6 +85,12 @@ NO_ANSWER_READER_LOGIT_THRESHOLD = _env_optional_float("NO_ANSWER_READER_LOGIT_T
 _null_diff_env = _env_optional_float("NO_ANSWER_NULL_DIFF_THRESHOLD")
 NO_ANSWER_NULL_DIFF_THRESHOLD = 0.0 if _null_diff_env is None else _null_diff_env
 
+# Optional local Ollama LLM answerer (100% offline/free; disabled by default)
+USE_OLLAMA_LLM = _env_bool("USE_OLLAMA_LLM", False)
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:3b")
+OLLAMA_TIMEOUT_SECONDS = _env_int("OLLAMA_TIMEOUT_SECONDS", 60, minimum=5)
+
 # Built-in read-only IndicQA KB identifier
 BUILTIN_INDICQA_SLUG = "indicqa-builtin"
 

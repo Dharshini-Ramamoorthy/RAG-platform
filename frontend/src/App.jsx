@@ -9,7 +9,6 @@ import LandingPage from "./pages/LandingPage.jsx";
 import {
   AdminPage,
   HistoryPage,
-  IntelligencePage,
   SettingsPage,
 } from "./pages/PlatformPages.jsx";
 import QAPage from "./pages/QAPage.jsx";
@@ -44,7 +43,6 @@ export default function App() {
             <Route path="/knowledge-bases" element={<KnowledgeBasesPage />} />
             <Route path="/knowledge-bases/:id" element={<KnowledgeBaseDetailPage />} />
             <Route path="/history" element={<HistoryPage />} />
-            <Route path="/intelligence" element={<IntelligencePage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>

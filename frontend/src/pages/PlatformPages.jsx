@@ -114,6 +114,8 @@ export function IntelligencePage() {
             <div className="card">
               <h3>{overview.filename}</h3>
               <p>{overview.summary}</p>
+              <p className="muted small"><strong>Emails:</strong> {(overview.emails || []).join(", ") || "None detected"}</p>
+              <p className="muted small"><strong>Links:</strong> {(overview.urls || []).join(", ") || "None detected"}</p>
               <p className="muted small"><strong>Dates:</strong> {overview.dates.join(", ") || "None detected"}</p>
               <p className="muted small"><strong>Numbers:</strong> {overview.numbers.join(", ") || "None detected"}</p>
             </div>

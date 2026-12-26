@@ -113,6 +113,19 @@ def test_full_platform_flow():
         assert kb_res.status_code == 201, kb_res.text
         kb_id = kb_res.json()["id"]
 
+        # 8b. Strict per-user isolation: second user's own KB is NOT visible to admin (and vice versa)
+        viewer_ws_id = r2.json()["default_workspace_id"]
+        vkb = client.post(
+            "/api/v1/knowledge-bases",
+            json={"workspace_id": viewer_ws_id, "name": "Viewer Private KB"},
+            headers=viewer_hdr,
+        )
+        assert vkb.status_code == 201, vkb.text
+        vkb_id = vkb.json()["id"]
+        admin_kb_ids = [k["id"] for k in client.get("/api/v1/knowledge-bases", headers=admin_hdr).json()]
+        assert vkb_id not in admin_kb_ids, "Admin must not see another user's private KB"
+        assert client.get(f"/api/v1/knowledge-bases/{vkb_id}", headers=admin_hdr).status_code == 403
+
         # 9. Upload TXT document (also test rejection of unsupported extension)
         bad = client.post(
             f"/api/v1/knowledge-bases/{kb_id}/documents",
@@ -122,6 +135,7 @@ def test_full_platform_flow():
         assert bad.status_code == 400
 
         txt_content = (
+            "Contact: student@example.edu | github.com/example-user\n\n"
             "பழந்தமிழ் சங்க இலக்கியத்தில் அகப்பொருள் பாடல்கள் குறிஞ்சி, முல்லை, மருதம், நெய்தல், பாலை "
             "என ஐந்து திணைகளாகப் பிரிக்கப்பட்டுள்ளன.\n\n"
             "The institute was established in 2018 and recorded 42 research papers."
@@ -144,6 +158,8 @@ def test_full_platform_flow():
         ov = client.get(f"/api/v1/intelligence/documents/{doc_id}/overview", headers=admin_hdr)
         assert ov.status_code == 200
         assert "2018" in ov.json()["dates"]
+        assert "student@example.edu" in ov.json()["emails"]
+        assert any("github.com/example-user" in u for u in ov.json()["urls"])
 
         srch = client.post(
             f"/api/v1/intelligence/documents/{doc_id}/search",

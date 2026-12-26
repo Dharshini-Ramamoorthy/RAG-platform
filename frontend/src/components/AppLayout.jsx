@@ -24,7 +24,6 @@ export default function AppLayout() {
           <NavLink to="/workspaces" className="nav-item">Workspaces</NavLink>
           <NavLink to="/knowledge-bases" className="nav-item">Knowledge Bases</NavLink>
           <NavLink to="/history" className="nav-item">Query History</NavLink>
-          <NavLink to="/intelligence" className="nav-item">Document Intelligence</NavLink>
           {user?.role === "admin" && (
             <NavLink to="/admin" className="nav-item">Admin Dashboard</NavLink>
           )}

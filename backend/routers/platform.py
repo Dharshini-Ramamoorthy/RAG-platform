@@ -50,12 +50,22 @@ class DocCompareRequest(BaseModel):
 
 
 def _extractive_facts(text: str) -> dict:
+    emails = sorted(set(re.findall(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", text)))
+    urls = sorted(
+        set(
+            re.findall(
+                r"\b(?:https?://[^\s,;|)]+|(?:www\.|github\.com/|linkedin\.com/|leetcode\.com/)[^\s,;|)]+)",
+                text,
+                flags=re.IGNORECASE,
+            )
+        )
+    )
     dates = sorted(set(re.findall(r"\b(?:1[89]\d{2}|20\d{2}|21\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b", text)))
     numbers = sorted(set(re.findall(r"\b\d+(?:[.,]\d+)?%?\b", text)))[:30]
     # Simple sentence scoring for extractive summary (no generative model)
     sentences = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", text) if len(s.strip()) > 30]
     if not sentences:
-        return {"summary": text[:400], "dates": dates, "numbers": numbers}
+        return {"summary": text[:400], "emails": emails[:20], "urls": urls[:20], "dates": dates, "numbers": numbers}
     toks_per_sent = [tokenize_bm25(s) for s in sentences]
     freq = Counter(t for ts in toks_per_sent for t in ts if len(t) > 2)
     scored = []
@@ -65,6 +75,8 @@ def _extractive_facts(text: str) -> dict:
     top_sents = sorted(sorted(scored, reverse=True)[:4], key=lambda x: x[1])
     return {
         "summary": " ".join(s for _, _, s in top_sents),
+        "emails": emails[:20],
+        "urls": urls[:20],
         "dates": dates[:20],
         "numbers": numbers[:20],
     }

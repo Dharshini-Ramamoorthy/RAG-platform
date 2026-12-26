@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { apiFetch } from "../lib/api.js";
-import { LANGUAGES } from "../data/benchmarks.js";
+
+const KB_PREF_KEY = "indicqa_selected_kb_ids";
+
+function loadSavedKbIds() {
+  try {
+    const raw = localStorage.getItem(KB_PREF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(Number).filter(Number.isFinite) : null;
+  } catch {
+    return null;
+  }
+}
 
 function HighlightedPassage({ text, span }) {
   if (!span || !span.trim()) return <>{text}</>;
@@ -19,9 +31,6 @@ export default function QAPage() {
   const [kbs, setKbs] = useState([]);
   const [selectedKbIds, setSelectedKbIds] = useState([]);
   const [question, setQuestion] = useState("");
-  const [language, setLanguage] = useState("auto");
-  const [retrievalMode, setRetrievalMode] = useState("hybrid");
-  const [rerank, setRerank] = useState(true);
   const [useCustomContext, setUseCustomContext] = useState(false);
   const [customContext, setCustomContext] = useState("");
   const [loading, setLoading] = useState(false);
@@ -32,13 +41,28 @@ export default function QAPage() {
     apiFetch("/api/v1/knowledge-bases")
       .then((list) => {
         setKbs(list);
-        if (list.length > 0) setSelectedKbIds([list[0].id]);
+        const availableIds = new Set(list.map((k) => k.id));
+        const saved = loadSavedKbIds();
+        const validSaved = saved ? saved.filter((id) => availableIds.has(id)) : [];
+        if (validSaved.length > 0) {
+          setSelectedKbIds(validSaved);
+        } else if (list.length > 0) {
+          setSelectedKbIds([list[0].id]);
+        }
       })
       .catch(() => {});
   }, []);
 
   function toggleKb(id) {
-    setSelectedKbIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setSelectedKbIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try {
+        localStorage.setItem(KB_PREF_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   }
 
   async function ask(e) {
@@ -51,11 +75,8 @@ export default function QAPage() {
         method: "POST",
         body: JSON.stringify({
           question: question.trim(),
-          language,
           knowledge_base_ids: useCustomContext ? [] : selectedKbIds,
           custom_context: useCustomContext ? customContext.trim() || null : null,
-          retrieval_mode: retrievalMode,
-          rerank,
         }),
       });
       setResult(data);
@@ -69,7 +90,7 @@ export default function QAPage() {
   return (
     <div className="page-container">
       <h2 className="page-title">Ask Questions</h2>
-      <p className="muted">Query one or more authorized knowledge bases with hybrid retrieval, BGE reranking, and extractive answerability checks.</p>
+      <p className="muted">Choose which knowledge base to search, or provide a custom passage.</p>
 
       <form onSubmit={ask} className="composer">
         <textarea
@@ -82,24 +103,28 @@ export default function QAPage() {
         {useCustomContext && (
           <div className="composer-context">
             <label className="context-label">Custom passage</label>
-            <textarea className="context-input" rows={4} value={customContext} onChange={(e) => setCustomContext(e.target.value)} />
+            <textarea
+              className="context-input"
+              rows={4}
+              value={customContext}
+              onChange={(e) => setCustomContext(e.target.value)}
+            />
           </div>
         )}
         <div className="composer-footer">
           <div className="composer-controls">
-            <select className="lang-select" value={language} onChange={(e) => setLanguage(e.target.value)}>
-              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
-              <option value="en">English (en)</option>
-            </select>
-            <select className="lang-select" value={retrievalMode} onChange={(e) => setRetrievalMode(e.target.value)}>
-              <option value="hybrid">Hybrid (BM25 + Dense + RRF)</option>
-              <option value="dense">Dense (E5)</option>
-              <option value="bm25">Sparse (BM25)</option>
-            </select>
-            <label className="check-control"><input type="checkbox" checked={rerank} onChange={(e) => setRerank(e.target.checked)} /><span>BGE rerank</span></label>
-            <label className="check-control"><input type="checkbox" checked={useCustomContext} onChange={(e) => setUseCustomContext(e.target.checked)} /><span>Custom passage</span></label>
+            <label className="check-control">
+              <input
+                type="checkbox"
+                checked={useCustomContext}
+                onChange={(e) => setUseCustomContext(e.target.checked)}
+              />
+              <span>Custom passage</span>
+            </label>
           </div>
-          <button type="submit" disabled={loading || !question.trim()} className="btn-ask">{loading ? "Reading..." : "Ask"}</button>
+          <button type="submit" disabled={loading || !question.trim()} className="btn-ask">
+            {loading ? "Reading..." : "Ask"}
+          </button>
         </div>
       </form>
 
@@ -108,7 +133,11 @@ export default function QAPage() {
           <span className="muted small">Knowledge bases:</span>
           {kbs.map((kb) => (
             <label key={kb.id} className="check-control pill-check">
-              <input type="checkbox" checked={selectedKbIds.includes(kb.id)} onChange={() => toggleKb(kb.id)} />
+              <input
+                type="checkbox"
+                checked={selectedKbIds.includes(kb.id)}
+                onChange={() => toggleKb(kb.id)}
+              />
               <span>{kb.name}</span>
             </label>
           ))}
@@ -121,7 +150,9 @@ export default function QAPage() {
         <div className="qa-result">
           <section className="answer-section">
             <div className="answer-kicker">
-              {result.low_confidence ? `Insufficient Evidence · ${result.predicted_language}` : `Answer · ${result.predicted_language}`}
+              {result.low_confidence
+                ? `Insufficient Evidence · ${result.predicted_language}`
+                : `Answer · ${result.predicted_language}`}
             </div>
             {result.low_confidence ? (
               <div className="notice answer-warning" role="alert">
@@ -141,10 +172,15 @@ export default function QAPage() {
 
           {result.passages?.length > 0 && (
             <section className="sources-section">
-              <h3 className="sources-title">{result.low_confidence ? "Retrieved Passages (Low Relevance)" : "Supporting Evidence"}</h3>
+              <h3 className="sources-title">
+                {result.low_confidence ? "Retrieved Passages (Low Relevance)" : "Supporting Evidence"}
+              </h3>
               <ol className="sources-list">
                 {result.passages.map((p, idx) => (
-                  <li key={`${p.rank}-${p.passage_id}`} className={`source-entry ${!result.low_confidence && p.selected ? "primary" : ""}`}>
+                  <li
+                    key={`${p.rank}-${p.passage_id}`}
+                    className={`source-entry ${!result.low_confidence && p.selected ? "primary" : ""}`}
+                  >
                     <span className="source-num tabular">{idx + 1}.</span>
                     <div className="source-passage">
                       <div className="muted small source-meta">

@@ -8,7 +8,6 @@ export default function DashboardPage() {
   const [workspaces, setWorkspaces] = useState([]);
   const [kbs, setKbs] = useState([]);
   const [history, setHistory] = useState([]);
-  const [health, setHealth] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -16,13 +15,11 @@ export default function DashboardPage() {
       apiFetch("/api/v1/workspaces"),
       apiFetch("/api/v1/knowledge-bases"),
       apiFetch("/api/v1/history?limit=5"),
-      apiFetch("/api/health").catch(() => null),
     ])
-      .then(([ws, kb, h, hl]) => {
+      .then(([ws, kb, h]) => {
         setWorkspaces(ws);
         setKbs(kb);
         setHistory(h);
-        setHealth(hl);
       })
       .catch((err) => setError(err.message));
   }, []);
@@ -41,7 +38,6 @@ export default function DashboardPage() {
         <div className="card stat-card"><span className="muted">Workspaces</span><strong className="stat-num">{workspaces.length}</strong></div>
         <div className="card stat-card"><span className="muted">Knowledge Bases</span><strong className="stat-num">{kbs.length}</strong></div>
         <div className="card stat-card"><span className="muted">Recent Queries</span><strong className="stat-num">{history.length}</strong></div>
-        <div className="card stat-card"><span className="muted">BGE Mode</span><strong className="stat-text">{health?.bge_mode || "—"}</strong></div>
       </div>
 
       <div className="two-col-grid">

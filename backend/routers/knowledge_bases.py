@@ -19,6 +19,7 @@ from models.entities import (
     IngestionJob,
     KnowledgeBase,
     User,
+    Workspace,
     WorkspaceMember,
 )
 from rag.engine import rag_engine
@@ -84,11 +85,15 @@ def list_knowledge_bases(
     if workspace_id is not None:
         require_workspace_role(db, workspace_id, user, min_role="viewer")
         q = q.filter((KnowledgeBase.workspace_id == workspace_id) | (KnowledgeBase.is_builtin.is_(True)))
-    elif user.role != "admin":
-        ws_ids = [
-            m.workspace_id
-            for m in db.query(WorkspaceMember).filter(WorkspaceMember.user_id == user.id).all()
+    else:
+        owned_ws_ids = [
+            w.id for w in db.query(Workspace.id).filter(Workspace.owner_id == user.id).all()
         ]
+        member_ws_ids = [
+            m.workspace_id
+            for m in db.query(WorkspaceMember.workspace_id).filter(WorkspaceMember.user_id == user.id).all()
+        ]
+        ws_ids = list(set(owned_ws_ids + member_ws_ids))
         q = q.filter(
             (KnowledgeBase.is_builtin.is_(True))
             | (KnowledgeBase.workspace_id.in_(ws_ids or [-1]))

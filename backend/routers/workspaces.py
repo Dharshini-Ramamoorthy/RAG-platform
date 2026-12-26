@@ -52,19 +52,16 @@ def _ws_dict(ws: Workspace, role: Optional[str], member_count: int = 0, kb_count
 
 @router.get("")
 def list_workspaces(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    if user.role == "admin":
-        workspaces = db.query(Workspace).order_by(Workspace.id.asc()).all()
-    else:
-        member_ws_ids = [
-            m.workspace_id
-            for m in db.query(WorkspaceMember).filter(WorkspaceMember.user_id == user.id).all()
-        ]
-        workspaces = (
-            db.query(Workspace)
-            .filter((Workspace.owner_id == user.id) | (Workspace.id.in_(member_ws_ids or [-1])))
-            .order_by(Workspace.id.asc())
-            .all()
-        )
+    member_ws_ids = [
+        m.workspace_id
+        for m in db.query(WorkspaceMember).filter(WorkspaceMember.user_id == user.id).all()
+    ]
+    workspaces = (
+        db.query(Workspace)
+        .filter((Workspace.owner_id == user.id) | (Workspace.id.in_(member_ws_ids or [-1])))
+        .order_by(Workspace.id.asc())
+        .all()
+    )
     out = []
     for ws in workspaces:
         role = get_workspace_role(db, ws.id, user)

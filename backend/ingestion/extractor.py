@@ -64,12 +64,26 @@ def extract_pages(file_path: Path, ext: str) -> List[Tuple[Optional[int], str]]:
     raise ValueError(f"Unsupported file extension: {ext}")
 
 
+def _word_boundary_tail(text: str, overlap_chars: int) -> str:
+    """Return the last ~overlap_chars characters starting cleanly at a word boundary."""
+    if overlap_chars <= 0 or not text:
+        return ""
+    if len(text) <= overlap_chars:
+        return text.strip()
+    start = len(text) - overlap_chars
+    # Advance to the next whitespace so we never slice a word in half (e.g. 'eact.js')
+    next_space = text.find(" ", start)
+    if next_space != -1 and next_space < len(text) - 1:
+        return text[next_space + 1 :].strip()
+    return text[start:].strip()
+
+
 def chunk_pages(
     pages: List[Tuple[Optional[int], str]],
     target_chars: int = 900,
     overlap_chars: int = 150,
 ) -> List[Dict]:
-    """Split extracted pages into overlapping passages while preserving page metadata."""
+    """Split extracted pages into overlapping passages on clean word boundaries."""
     chunks: List[Dict] = []
     chunk_idx = 0
     for page_num, text in pages:
@@ -84,11 +98,11 @@ def chunk_pages(
             if buf:
                 chunks.append({"chunk_index": chunk_idx, "page_number": page_num, "text": buf})
                 chunk_idx += 1
-                tail = buf[-overlap_chars:].strip() if overlap_chars > 0 else ""
+                tail = _word_boundary_tail(buf, overlap_chars)
                 buf = f"{tail} {para}".strip() if tail else para
             else:
                 buf = para
-            # Split single huge paragraph cleanly
+            # Split single huge paragraph cleanly on word boundaries
             while len(buf) > target_chars:
                 cut = buf.rfind(" ", 0, target_chars)
                 if cut < target_chars // 2:
@@ -97,8 +111,9 @@ def chunk_pages(
                 if piece:
                     chunks.append({"chunk_index": chunk_idx, "page_number": page_num, "text": piece})
                     chunk_idx += 1
-                next_start = max(0, cut - overlap_chars)
-                buf = buf[next_start:].strip()
+                tail = _word_boundary_tail(piece, overlap_chars)
+                rest = buf[cut:].strip()
+                buf = f"{tail} {rest}".strip() if tail and rest else rest
         if buf:
             chunks.append({"chunk_index": chunk_idx, "page_number": page_num, "text": buf})
             chunk_idx += 1

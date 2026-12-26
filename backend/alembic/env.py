@@ -7,7 +7,7 @@ from database.base import Base
 import models.entities  # noqa: F401  (register all 23 tables on Base.metadata)
 
 config = context.config
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

@@ -13,7 +13,7 @@ export default function LandingPage() {
           </div>
         </div>
       </header>
-      <section className="landing-hero editorial-column">
+      <section className="landing-hero">
         <p className="answer-kicker">11 Indic Languages · Extractive Evidence-First QA</p>
         <h2 className="intro-title">Knowledge management and grounded answers across every Indian language.</h2>
         <p className="intro-subtitle">

@@ -11,6 +11,7 @@ from core import config
 from core.security import resolve_safe_path
 from models.entities import Document, EmbeddingIndex, KnowledgeBase, Passage
 from rag.engine import rag_engine, tokenize_bm25
+from rag.llm import answer_with_ollama
 
 
 def _load_kb_bundle(db: Session, kb_id: int) -> Optional[dict]:
@@ -95,6 +96,72 @@ def answer_across_kbs(
 
     if custom_context:
         t_reader = time.perf_counter()
+        if config.USE_OLLAMA_LLM:
+            answerable, llm_ans = answer_with_ollama(question, [custom_context], language=pred_lang)
+            reader_ms = round((time.perf_counter() - t_reader) * 1000, 2)
+            abstain_reason = None if answerable else "llm_no_answer"
+            evidence_warning = (
+                None if answerable else "The provided passage does not contain enough information to answer this question."
+            )
+            total_ms = round((time.perf_counter() - t_total_start) * 1000, 2)
+            return {
+                "predicted_language": pred_lang,
+                "answer": llm_ans if answerable else "",
+                "final_score": 1.0 if answerable else 0.0,
+                "reader_score": None,
+                "selected_rank": 1 if answerable else None,
+                "low_confidence": not answerable,
+                "evidence_warning": evidence_warning,
+                "retrieval_config": {
+                    "retrieval_top_n": 0,
+                    "bge_top_k": config.BGE_TOP_K,
+                    "bge_candidates_sent": 0,
+                    "bge_max_length": config.BGE_MAX_LENGTH,
+                    "bge_batch_size": config.BGE_BATCH_SIZE,
+                    "bge_mode": rag_engine.bge_mode,
+                    "answer_mode": f"ollama:{config.OLLAMA_MODEL}",
+                    "answerable": answerable,
+                    "abstain_reason": abstain_reason,
+                    "abstained": not answerable,
+                    "reader_skipped": True,
+                },
+                "passages": [
+                    {
+                        "rank": 1,
+                        "passage_id": "custom",
+                        "knowledge_base_id": None,
+                        "document_id": None,
+                        "document_name": "Custom context",
+                        "page_number": None,
+                        "text": custom_context,
+                        "answer_span": "",
+                        "reader_score": None,
+                        "bge_score": None,
+                        "final_score": 1.0 if answerable else 0.0,
+                        "selected": answerable,
+                        "answerable": answerable,
+                    }
+                ],
+                "trace": [
+                    {"title": "1. Language ID", "detail": f"Predicted: {pred_lang}", "status": "done"},
+                    {"title": "2. First-Stage Retrieval", "detail": "Bypassed (custom)", "status": "skipped"},
+                    {"title": "3. RRF Fusion", "detail": "Bypassed", "status": "skipped"},
+                    {"title": "4. BGE Reranker", "detail": "Bypassed", "status": "skipped"},
+                    {"title": "5. Local LLM (Ollama)", "detail": config.OLLAMA_MODEL, "status": "done"},
+                    {"title": "6. Grounded Answer", "detail": "Answered" if answerable else "Abstained", "status": "done" if answerable else "skipped"},
+                ],
+                "stage_timings_ms": {
+                    "language_detection_ms": lang_ms,
+                    "bm25_retrieval_ms": 0.0,
+                    "dense_retrieval_ms": 0.0,
+                    "rrf_fusion_ms": 0.0,
+                    "bge_reranking_ms": 0.0,
+                    "xlmr_reader_ms": reader_ms,
+                    "total_ms": total_ms,
+                },
+                "total_ms": total_ms,
+            }
+
         detail = rag_engine.read_passage_detailed(question, custom_context)
         reader_ms = round((time.perf_counter() - t_reader) * 1000, 2)
         score, span = detail["reader_score"], detail["answer_span"]
@@ -372,6 +439,78 @@ def answer_across_kbs(
                 "rrf_fusion_ms": rrf_ms,
                 "bge_reranking_ms": bge_ms,
                 "xlmr_reader_ms": 0.0,
+                "total_ms": total_ms,
+            },
+            "total_ms": total_ms,
+        }
+
+    if config.USE_OLLAMA_LLM and cands:
+        t_reader = time.perf_counter()
+        top_gids = cands[:k_read]
+        top_texts = [all_meta[gid]["text"] for gid in top_gids]
+        answerable, llm_ans = answer_with_ollama(question, top_texts, language=pred_lang)
+        reader_ms = round((time.perf_counter() - t_reader) * 1000, 2)
+        abstain_reason = None if answerable else "llm_no_answer"
+        evidence_warning = (
+            None if answerable else "The retrieved passages do not contain enough information to answer this question."
+        )
+        passage_results = [
+            {
+                "rank": r + 1,
+                "passage_id": all_meta[gid]["passage_ref"],
+                "knowledge_base_id": all_meta[gid]["kb_id"],
+                "document_id": all_meta[gid]["document_id"],
+                "document_name": all_meta[gid]["document_name"],
+                "page_number": all_meta[gid]["page_number"],
+                "text": all_meta[gid]["text"],
+                "answer_span": "",
+                "reader_score": None,
+                "bge_score": bge_scores[r],
+                "final_score": 1.0 if (answerable and r == 0) else 0.0,
+                "selected": bool(answerable and r == 0),
+                "answerable": answerable,
+            }
+            for r, gid in enumerate(top_gids)
+        ]
+        total_ms = round((time.perf_counter() - t_total_start) * 1000, 2)
+        return {
+            "predicted_language": pred_lang,
+            "answer": llm_ans if answerable else "",
+            "final_score": 1.0 if answerable else 0.0,
+            "reader_score": None,
+            "selected_rank": 1 if answerable else None,
+            "low_confidence": not answerable,
+            "evidence_warning": evidence_warning,
+            "retrieval_config": {
+                "retrieval_top_n": topn,
+                "bge_top_k": config.BGE_TOP_K,
+                "bge_candidates_sent": bge_candidates_sent,
+                "bge_max_length": config.BGE_MAX_LENGTH,
+                "bge_batch_size": config.BGE_BATCH_SIZE,
+                "bge_mode": rag_engine.bge_mode,
+                "answer_mode": f"ollama:{config.OLLAMA_MODEL}",
+                "top_bge_score": top_bge_score,
+                "answerable": answerable,
+                "abstain_reason": abstain_reason,
+                "abstained": not answerable,
+                "reader_skipped": True,
+            },
+            "passages": passage_results,
+            "trace": [
+                {"title": "1. Language ID", "detail": f"Predicted: {pred_lang}", "status": "done" if language_filter else "skipped"},
+                {"title": "2. First-Stage Retrieval", "detail": f"Mode: {retrieval_mode} (top-{topn})", "status": "done"},
+                {"title": "3. RRF Fusion", "detail": "k_rrf = 60" if retrieval_mode == "hybrid" else "Single retriever", "status": "done" if retrieval_mode == "hybrid" else "skipped"},
+                {"title": "4. BGE Reranker", "detail": f"bge-reranker-v2-m3 (top-{bge_candidates_sent}, max_len={config.BGE_MAX_LENGTH})" if rerank else "Disabled", "status": "done" if rerank else "skipped"},
+                {"title": "5. Local LLM (Ollama)", "detail": config.OLLAMA_MODEL, "status": "done"},
+                {"title": "6. Grounded Answer", "detail": "Answered" if answerable else "Abstained", "status": "done" if answerable else "skipped"},
+            ],
+            "stage_timings_ms": {
+                "language_detection_ms": lang_ms,
+                "bm25_retrieval_ms": round(bm25_ms, 2),
+                "dense_retrieval_ms": round(dense_ms, 2),
+                "rrf_fusion_ms": rrf_ms,
+                "bge_reranking_ms": bge_ms,
+                "xlmr_reader_ms": reader_ms,
                 "total_ms": total_ms,
             },
             "total_ms": total_ms,
